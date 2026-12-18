@@ -1276,8 +1276,8 @@ def make_names(items, mode, cat):
     for it in items:
         pre = item_prefix(it, mode, cat)
         ver = it.get("ver") if it.get("ver") in ("뉴", "신", "구") and pre in ("3종", "장기3종") else ""
-        # 장기 3종 버전은 3종 바로 뒤에: 3종뉴 / 3종신 / 3종구
-        parts = [pre + ver, it.get("ins") or "보험사", it.get("agent") or "취급자", it.get("contractor") or "계약자"]
+        # 장기 3종 버전은 3종 바로 앞에: 뉴3종 / 신3종 / 구3종 (청약서+3종은 장기뉴3종)
+        parts = [(pre[:-2] + ver + "3종") if ver else pre, it.get("ins") or "보험사", it.get("agent") or "취급자", it.get("contractor") or "계약자"]
         ins_d = (it.get("insured") or "").strip()
         if ins_d and ins_d != it.get("contractor"):
             parts.append(ins_d)
