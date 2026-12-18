@@ -20,7 +20,7 @@ try:  # 기록이 너무 커지면 예전 기록으로 돌림
         os.replace(LOGFILE, os.path.join(APPDIR, "log_old.txt"))
 except OSError:
     pass
-APP_VERSION = "v1.9"
+APP_VERSION = "v2.0"
 APP_DATE = "2026.12.18"
 logging.basicConfig(filename=os.path.join(APPDIR, "log.txt"), level=logging.INFO, encoding="utf-8",
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")

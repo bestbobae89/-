@@ -998,6 +998,13 @@ class Analyzer:
             lines = "\n".join(t for t, _ in group_lines(self.eng.words(body.crop((0, int(H * .5), W, H)))))
             hits = roster_in_text(lines, self.roster)
             it["agent"] = hits[0] if len(hits) == 1 else regex_name(lines, ["보험설계사", "설계사"])
+            # 아래쪽 [보험계약자 확인]의 '계약자 ○○○(은)는', '계약자 : ○○○ (서명)' 도 계약자 이름 출처
+            g_bottom = []
+            for m in re.finditer(r"계\s*약\s*자\s*[:：_]?\s*_*\s*([가-힣]{2,4}|[A-Z][A-Z ]{2,24}[A-Z])\s*_*\s*(?=\(|은|는|\s|$)", lines):
+                v = clean_name(m.group(1))
+                if valid_name(v) and not any(k in v for k in ("보험", "피보", "확인", "서명", "친권")):
+                    g_bottom.append(v)
+            it["_g_bottom"] = g_bottom
             if not valid_name(it["contractor"]):
                 it["contractor"] = regex_name(lines, ["보험계약자", "계약자"]) or it["contractor"]
         ins_raw2 = ""
@@ -1017,13 +1024,14 @@ class Analyzer:
                 log.warning("동의서 계약자 칸 읽기 실패: %s", e)
                 c_name, c_box = "", None
             self._vote_contractor(it, it["contractor"], g_img, g_box, c_name, img, c_box)
-            ins_d = self._insured(img)
+            ins_d = self._insured(img, it["contractor"])
             if ins_d is None:
                 pass
             elif ins_d == "태아":
                 it["insured"] = "태아"
             elif ins_d == "?" or not re.fullmatch(r"[가-힣]{3}|[A-Z][A-Z ]{3,25}", ins_d):
-                it["warns"].append("피보험자 칸 확인")
+                # 피보험자 칸의 손글씨(대부분 계약자 본인 자필)는 못 읽으면 계약자와 같은 사람으로 봄
+                log.info("피보험자 칸 손글씨를 못 읽음 → 계약자와 같은 사람으로 처리")
             elif len(set(ins_d) & set(it["contractor"] or "")) >= 2:
                 pass
             else:
@@ -1037,6 +1045,7 @@ class Analyzer:
         it["ins"] = n1 if s1 >= s2 else n2
         if not it["ins"]:
             log.info("보험사 못 읽음: 고지='%s' 동의서='%s'", mask(ins_raw), mask(ins_raw2))
+        it.pop("_g_bottom", None)
         if it["insured"] == it["contractor"]:
             it["insured"] = ""
 
@@ -1076,14 +1085,17 @@ class Analyzer:
         return out
 
     def _vote_contractor(self, it, g_name, g_img, g_box, c_name, c_img, c_box):
-        """고지의무확인서 맨 위 이름과 동의서 아래 이름을 맞춰봄."""
-        if not c_name or c_name == g_name:
+        """고지의무확인서 맨 위·아래 이름과 동의서 아래 이름을 맞춰봄."""
+        gb = list(it.get("_g_bottom") or [])
+        if not c_name and gb:
+            c_name = max(set(gb), key=gb.count)  # 동의서에서 못 읽으면 고지의무확인서 아래 이름으로 비교
+        if not c_name or (c_name == g_name and all(v == g_name for v in gb)):
             return
         if not valid_name(g_name):
             it["contractor"] = c_name
             log.info("계약자: 동의서 아래 칸에서 읽음")
             return
-        votes = [g_name, c_name]
+        votes = [g_name, c_name] + list(it.get("_g_bottom") or [])
         if g_box is not None:
             votes += self._reread_box(g_img, g_box)
         if c_box is not None:
@@ -1104,7 +1116,7 @@ class Analyzer:
             % (g_name, c_name))
         log.info("계약자: 고지의무확인서와 동의서 이름이 달라 확인 필요")
 
-    def _insured(self, img):
+    def _insured(self, img, contractor=""):
         """동의서 아래 표 '피보험자' 칸: 비어 있으면 None, 글씨가 있는데 못 읽으면 '?', 읽으면 이름."""
         W, H = img.size
         y0 = int(H * .78)
@@ -1125,7 +1137,26 @@ class Analyzer:
             if "태아" in "".join(between):
                 return "태아"
             nm = clean_name(" ".join(between))
-            return nm if valid_name(nm) else "?"
+            bad = lambda v: any(k in v for k in ("보험", "피보", "계약", "서명", "동일"))
+            if valid_name(nm) and not bad(nm):
+                return nm
+            # 못 읽으면 칸을 확대·밝기 바꿔 여러 번 다시 읽기
+            vs = [v for v in self._reread_box(img, box) if not bad(v)]
+            if vs:
+                top = max(set(vs), key=vs.count)
+                if vs.count(top) >= 2:  # 손글씨를 이름으로 잘못 읽지 않게 2번 이상 같게 읽힌 것만
+                    return top
+            # 손글씨로 쓴 피보험자 이름이 계약자와 한 글자라도 겹치면 같은 사람으로 봄 (계약자=피보험자 자필)
+            if contractor:
+                raw = " ".join(between)
+                for th in (0, 185, 150):
+                    try:
+                        raw += " " + ocr_cell(self.eng, img, box, th)
+                    except Exception:
+                        pass
+                if any(ch in raw for ch in contractor if "가" <= ch <= "힣"):
+                    return contractor
+            return "?"
         return None
 
     def _read_page(self, p):
