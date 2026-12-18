@@ -244,6 +244,7 @@ const TIPS={
  '이미 저장됨':'저장 폴더에 같은 이름의 파일이 이미 있습니다. 같은 서류를 두 번 처리한 것인지 확인하십시오. 다른 건이 맞으면 [확인]을 누르십시오. 저장하면 파일명 끝에 (2)가 붙습니다.',
  '계약자 확인':'청약서와 고지의무확인서의 계약자 이름이 다르게 읽혔습니다. 원본을 보고 맞는 이름으로 고치십시오.',
  '이름 확인':'계약자 이름이 서류마다 다르게 읽혔거나, 비슷한 이름이 다른 건에 있습니다. 원본을 보고 확인하십시오. 계약자 칸을 누르면 읽힌 이름을 고를 수 있습니다.',
+ '취급자 교정됨':'읽은 취급자 이름을 명단의 비슷한 이름으로 고쳤습니다. 다른 사람이면 칸을 고치고 명단에 추가하십시오.',
  '이름 교정됨':'작업 목록에 있는 이름으로 고쳤습니다. 다른 사람이면 계약자 칸을 고치십시오.',
  '구분 확인':'서류 종류나 상품 구분(장기·자동차·일반)을 확실히 판별하지 못했습니다. [구분] 칸을 확인하고 다르면 변경하십시오.',
  '구버전 적용':'비교설명서가 1장이라 구버전으로 판별했습니다. 파일명 앞이 3종구로 붙습니다. 맞으면 [확인]을 누르십시오. 다르면 버전 칸에서 변경하십시오.',
@@ -324,6 +325,7 @@ function renderReview(){
    return`<td class="fn"></td>`}).join('');
   tr.querySelectorAll('[data-k]').forEach(el=>{el.value=el.dataset.k==='kind'?prefixOf(it):(it[el.dataset.k]||'');
    const on=()=>{const k=el.dataset.k;it[k]=el.value.trim();if(k==='contractor'){it.warns=(it.warns||[]).filter(w=>w!=='이름 확인'&&w!=='이름 교정됨')}
+    if(k==='agent'){it.warns=(it.warns||[]).filter(w=>w!=='취급자 교정됨')}
     if(k==='kind'){it.warns=(it.warns||[]).filter(w=>w!=='구분 확인');if(el.value.startsWith('장기')||el.value==='3종')it.cat=it.cat||'장기';if(el.value!=='3종')it.cat=el.value.replace('3종','')}
     if(k==='ver'){it.verSet=true;it.warns=(it.warns||[]).filter(w=>w!=='버전 판별 불가'&&w!=='구버전 적용')}
     it.ack=false;if(k==='kind'&&hasCar()!==!!$('#thead [data-c=plate]')){renderReview();scheduleNames();return}refreshAll()};

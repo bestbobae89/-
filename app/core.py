@@ -708,7 +708,12 @@ class Analyzer:
             if k[0] and k[2] and keys.count(k) > 1:
                 it["warns"].append("동일상품 확인")
         for it in items:
+            a0 = it["agent"]
             it["agent"] = snap_agent(it["agent"], self.roster)
+            if a0 and it["agent"] != a0:
+                it["warns"].append("취급자 교정됨")
+                it.setdefault("why", {})["취급자 교정됨"] = (
+                    "읽은 취급자 '%s'를 명단의 '%s'(으)로 고쳤습니다. 다른 사람이면 칸을 고치고, 명단 관리에 그 이름을 추가하십시오." % (a0, it["agent"]))
             fetus_check(it)
             log.info("No.%d 원본 %s쪽 %s장 [%s] 보험사=%s 취급자=%s 계약자=%s 피보험자=%s 경고=%s",
                      it["no"], ",".join(str(p["i"] + 1) for p in it["pages"][:1] + it["pages"][-1:]), it["count"],
@@ -1087,6 +1092,9 @@ class Analyzer:
     def _vote_contractor(self, it, g_name, g_img, g_box, c_name, c_img, c_box):
         """고지의무확인서 맨 위·아래 이름과 동의서 아래 이름을 맞춰봄."""
         gb = list(it.get("_g_bottom") or [])
+        srcs = [v for v in [g_name, c_name] + gb if v]
+        if g_name and srcs.count(g_name) >= 2:
+            it["name_conf"] = srcs.count(g_name)  # 두 곳 이상에서 같게 읽힘 → 확실
         if not c_name and gb:
             c_name = max(set(gb), key=gb.count)  # 동의서에서 못 읽으면 고지의무확인서 아래 이름으로 비교
         if not c_name or (c_name == g_name and all(v == g_name for v in gb)):
@@ -1106,6 +1114,7 @@ class Analyzer:
         second = cnt[1][1] if len(cnt) > 1 else 0
         if top[1] >= second + 2:
             it["contractor"] = top[0]
+            it["name_conf"] = 2
             log.info("계약자: 여러 번 읽어 정함 (%d표 대 %d표)", top[1], second)
             return
         it["contractor"] = g_name

@@ -321,10 +321,12 @@ class Api:
             return
         fixed = 0
         for it in items:
-            for key in ("contractor", "insured"):
+            for key in ("contractor",):
                 v = (it.get(key) or "").strip()
                 if not v or v in known or v == "태아":
                     continue
+                if it.get("name_conf", 0) >= 2:
+                    continue  # 서류 두 곳 이상에서 같게 읽힌 이름은 그대로 둠 (한 글자 다른 다른 고객일 수 있음)
                 cands = [k for k in known if len(k) == len(v) and sum(a != b for a, b in zip(k, v)) == 1]
                 if len(cands) == 1:
                     it[key] = cands[0]
