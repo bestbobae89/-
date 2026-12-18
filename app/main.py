@@ -20,7 +20,7 @@ try:  # 기록이 너무 커지면 예전 기록으로 돌림
         os.replace(LOGFILE, os.path.join(APPDIR, "log_old.txt"))
 except OSError:
     pass
-APP_VERSION = "v1.8"
+APP_VERSION = "v1.9"
 APP_DATE = "2026.12.18"
 logging.basicConfig(filename=os.path.join(APPDIR, "log.txt"), level=logging.INFO, encoding="utf-8",
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -272,6 +272,10 @@ class Api:
                 if kk[0] and kk[2] and keys.count(kk) > 1:
                     w.append("동일상품 확인")
                 it["warns"] = w
+            try:
+                self._learn_names(items)
+            except Exception:
+                log.exception("작업 목록 이름 교정 실패")
             self._items = items
             log.info("처리 완료: 파일 %d개, %d건, 엔진=%s", nf, len(items), eng and eng.name)
             self._job.update({"finished": True, "running": False, "done": 1, "total": 1})
@@ -286,6 +290,51 @@ class Api:
         return {"items": self._items, "names": self.names(self._items), 
                 "mode": self._mode, "cat": self._cat, "files": [os.path.basename(p) for p in self._paths],
                 "ocr": (self._engine.name if self._engine else ""), "ocr_note": self._engine_note}
+
+    def _known_customers(self):
+        """저장 폴더의 작업목록_*.xlsx 에서 지금까지 저장한 고객 이름(직접 확인한 이름) 모으기."""
+        out = self._s.get("out_dir") or ""
+        names = {}
+        if not out or not os.path.isdir(out):
+            return names
+        try:
+            from openpyxl import load_workbook
+        except Exception:
+            return names
+        for f in sorted(os.listdir(out)):
+            if not (f.startswith("작업목록_") and f.endswith(".xlsx")):
+                continue
+            try:
+                ws = load_workbook(os.path.join(out, f), read_only=True).active
+                for row in ws.iter_rows(min_row=2, values_only=True):
+                    for v in (row[4] if len(row) > 4 else None, row[5] if len(row) > 5 else None):
+                        if isinstance(v, str) and core.valid_name(v.strip()) and v.strip() != "태아":
+                            names[v.strip()] = names.get(v.strip(), 0) + 1
+            except Exception as e:
+                log.warning("작업 목록 읽기 실패 %s: %s", f, e)
+        return names
+
+    def _learn_names(self, items):
+        """새로 읽은 이름이 작업 목록 이름과 한 글자만 다르면 목록 이름으로 교정 (쓸수록 정확해짐)."""
+        known = self._known_customers()
+        if not known:
+            return
+        fixed = 0
+        for it in items:
+            for key in ("contractor", "insured"):
+                v = (it.get(key) or "").strip()
+                if not v or v in known or v == "태아":
+                    continue
+                cands = [k for k in known if len(k) == len(v) and sum(a != b for a, b in zip(k, v)) == 1]
+                if len(cands) == 1:
+                    it[key] = cands[0]
+                    it["warns"].append("이름 교정됨")
+                    it.setdefault("why", {})["이름 교정됨"] = (
+                        "읽은 이름 '%s'를 작업 목록에 있는 '%s'(으)로 고쳤습니다. 다른 사람이면 칸을 고치십시오." % (v, cands[0]))
+                    if it.get("name_choices") and key == "contractor":
+                        it["name_choices"] = list(dict.fromkeys([cands[0]] + it["name_choices"]))
+                    fixed += 1
+        log.info("작업 목록 고객 %d명 참고, %d건 이름 교정", len(known), fixed)
 
     def exists(self, names):
         """저장 폴더에 같은 이름의 파일이 이미 있는지 (중복 저장 방지용)."""
@@ -375,6 +424,8 @@ class Api:
             today = datetime.date.today().strftime("%Y-%m-%d")
             for it in items:
                 pre = core.item_prefix(it, self._mode, self._cat)
+                if it.get("ver") in ("뉴", "신", "구") and pre in ("3종", "장기3종"):
+                    pre += it["ver"]
                 ws.append([today, pre, it.get("ins") or "", it.get("agent") or "", it.get("contractor") or "",
                            it.get("insured") or "", (it.get("plate") or "") if pre.startswith("자동차") else "",
                            it.get("product") or ""])

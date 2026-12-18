@@ -110,7 +110,7 @@ textarea.inp{width:100%;height:70px;resize:vertical}
   <div class="panel"><div class="ph">작업 설정</div><div class="setw"><div class="l">
    <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">서류 종류와 상품 구분은 건마다 자동으로 판별합니다.</div>
    <div class="hint" style="line-height:1.8">· 서류 종류: 3종 / 청약서+3종 / 청약서 &nbsp;· 상품 구분: 장기 / 자동차 / 일반<br>
-   · 장기 3종서류는 비교설명서로 뉴/신/구 버전을 판별하며, 파일명 끝에 뉴는 _뉴, 구는 _구가 붙습니다.<br>
+   · 장기 3종서류는 비교설명서로 뉴/신/구 버전을 판별하며, 파일명 앞이 3종뉴 / 3종신 / 3종구로 붙습니다.<br>
    · 청약서만 있는 파일은 파일 하나를 1건으로 처리합니다.</div>
   </div><div class="r"><button class="btn p big" id="startBtn">파일 분할</button><span class="hint" id="startInfo"></span></div></div></div>
   <div class="panel" style="flex:1;min-height:200px;display:flex;flex-direction:column">
@@ -243,10 +243,11 @@ const TIPS={
  '차량번호 미인식':'차량번호를 찾지 못했습니다. 신차이거나 번호가 없는 경우 비워 두어도 됩니다. 있으면 직접 입력하십시오.',
  '이미 저장됨':'저장 폴더에 같은 이름의 파일이 이미 있습니다. 같은 서류를 두 번 처리한 것인지 확인하십시오. 다른 건이 맞으면 [확인]을 누르십시오. 저장하면 파일명 끝에 (2)가 붙습니다.',
  '계약자 확인':'청약서와 고지의무확인서의 계약자 이름이 다르게 읽혔습니다. 원본을 보고 맞는 이름으로 고치십시오.',
- '이름 확인':'비슷한 계약자 이름이 다른 건에 있습니다. 원본을 보고 확인하십시오.',
+ '이름 확인':'계약자 이름이 서류마다 다르게 읽혔거나, 비슷한 이름이 다른 건에 있습니다. 원본을 보고 확인하십시오. 계약자 칸을 누르면 읽힌 이름을 고를 수 있습니다.',
+ '이름 교정됨':'작업 목록에 있는 이름으로 고쳤습니다. 다른 사람이면 계약자 칸을 고치십시오.',
  '구분 확인':'서류 종류나 상품 구분(장기·자동차·일반)을 확실히 판별하지 못했습니다. [구분] 칸을 확인하고 다르면 변경하십시오.',
- '구버전 적용':'비교설명서가 1장이라 구버전으로 판별했습니다. 파일명 끝에 _구가 붙습니다. 맞으면 [확인]을 누르십시오. 다르면 버전 칸에서 변경하십시오.',
- '버전 판별 불가':'비교설명서 양식으로 버전을 판별할 수 없습니다. 원본을 보고 [버전] 칸에서 선택하십시오. (뉴: 2026.12 개정 세로 1장 → 파일명 끝 _뉴 / 신: 가로 2장 / 구: 가로 1장 → 파일명 끝 _구)',
+ '구버전 적용':'비교설명서가 1장이라 구버전으로 판별했습니다. 파일명 앞이 3종구로 붙습니다. 맞으면 [확인]을 누르십시오. 다르면 버전 칸에서 변경하십시오.',
+ '버전 판별 불가':'비교설명서 양식으로 버전을 판별할 수 없습니다. 원본을 보고 [버전] 칸에서 선택하십시오. (뉴: 2026.12 개정 세로 1장 / 신: 가로 2장 / 구: 가로 1장 → 파일명 앞 3종뉴·3종신·3종구)',
  '상품구분 불일치(확인필요)':'선택한 상품 구분과 이 건의 비교설명서 양식이 다릅니다. 맞으면 [확인]을 누르고, 아니면 [−]로 제외한 뒤 해당 상품 구분으로 따로 작업하십시오.',
  '상품명 입력 필요':'같은 고객·같은 보험사의 다른 상품이 있어 파일명이 겹칩니다. [상품명] 칸에 상품명을 입력하면 파일명에 추가됩니다. 입력하지 않으면 (2)가 붙습니다.',
  '중복등록':'같은 서류가 두 번 들어왔습니다 (모든 장의 내용이 같음). 중복이라 저장 대상에서 제외했습니다. 다른 서류가 맞으면 [+]를 눌러 다시 포함하십시오.',
@@ -290,7 +291,7 @@ function warnsOf(it){if(it.skip)return[];if(it.dirty)return['새로고침 필요
  if(!verNeeded(it)){const k=w.indexOf('버전 판별 불가');if(k>=0)w.splice(k,1);const g=w.indexOf('구버전 적용');if(g>=0&&!verNeeded(it))w.splice(g,1)}
  if(it.ver&&w.includes('버전 판별 불가')&&it.verSet)w.splice(w.indexOf('버전 판별 불가'),1);
  if(it.dupOf)w.unshift('중복등록');
- const sim=similarName(it);if(sim){w.push('이름 확인');it.why=Object.assign({},it.why,{'이름 확인':`No.${sim.no} 건의 계약자는 '${sim.contractor}'입니다. 한 글자만 달라서 둘 중 하나를 잘못 읽었을 수 있습니다. 원본을 보고 맞는 이름으로 고치십시오.`})}
+ const sim=similarName(it);if(sim&&!w.includes('이름 확인')){w.push('이름 확인');it.why=Object.assign({},it.why,{'이름 확인':`No.${sim.no} 건의 계약자는 '${sim.contractor}'입니다. 한 글자만 달라서 둘 중 하나를 잘못 읽었을 수 있습니다. 원본을 보고 맞는 이름으로 고치십시오.`})}
  if(it.contractor&&it.ins&&(DUP[dupKey(it)]||0)>1)w.push('상품명 입력 필요');
  if(S.exist&&S.exist[S.items.indexOf(it)])w.unshift('이미 저장됨');return w}
 function firstWarn(){DUP=dupSet();const i=S.items.findIndex(it=>warnsOf(it).length);return i<0?0:i}
@@ -312,7 +313,7 @@ function renderReview(){
    if(k==='no')return`<td class="no">${it.no}</td>`;
    if(k==='ins')return`<td style="width:110px"><select data-k="ins">${opts}</select></td>`;
    if(k==='agent')return`<td style="min-width:104px"><input data-k="agent" list="agentList"></td>`;
-   if(k==='contractor')return`<td style="min-width:96px"><input data-k="contractor"></td>`;
+   if(k==='contractor')return`<td style="min-width:96px"><input data-k="contractor"${it.name_choices?` list="nc${idx}"`:''}>${it.name_choices?`<datalist id="nc${idx}">${it.name_choices.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`:''}</td>`;
    if(k==='insured')return`<td style="min-width:90px"><input data-k="insured" placeholder="같음"></td>`;
    if(k==='plate')return`<td style="min-width:104px"><input data-k="plate" style="min-width:96px" placeholder="—" title="자동차 건만 파일명에 추가됩니다"></td>`;
    if(k==='product')return`<td style="width:110px"><input data-k="product" placeholder="—" title="입력하면 파일명에 추가됩니다"></td>`;
@@ -322,7 +323,8 @@ function renderReview(){
    if(k==='st')return`<td class="st"></td>`;
    return`<td class="fn"></td>`}).join('');
   tr.querySelectorAll('[data-k]').forEach(el=>{el.value=el.dataset.k==='kind'?prefixOf(it):(it[el.dataset.k]||'');
-   const on=()=>{const k=el.dataset.k;it[k]=el.value.trim();if(k==='kind'){it.warns=(it.warns||[]).filter(w=>w!=='구분 확인');if(el.value.startsWith('장기')||el.value==='3종')it.cat=it.cat||'장기';if(el.value!=='3종')it.cat=el.value.replace('3종','')}
+   const on=()=>{const k=el.dataset.k;it[k]=el.value.trim();if(k==='contractor'){it.warns=(it.warns||[]).filter(w=>w!=='이름 확인'&&w!=='이름 교정됨')}
+    if(k==='kind'){it.warns=(it.warns||[]).filter(w=>w!=='구분 확인');if(el.value.startsWith('장기')||el.value==='3종')it.cat=it.cat||'장기';if(el.value!=='3종')it.cat=el.value.replace('3종','')}
     if(k==='ver'){it.verSet=true;it.warns=(it.warns||[]).filter(w=>w!=='버전 판별 불가'&&w!=='구버전 적용')}
     it.ack=false;if(k==='kind'&&hasCar()!==!!$('#thead [data-c=plate]')){renderReview();scheduleNames();return}refreshAll()};
    el.addEventListener('input',on);el.addEventListener('change',on);

@@ -966,9 +966,11 @@ class Analyzer:
 
     def _extract_3jong(self, G, C, it):
         ins_raw = ""
+        g_img = g_box = None
         if G is not None:
             img = rot(self.doc.render(G["i"], 250), G["rot"])
             cells = header_cells(img)
+            g_img, g_box = img, (cells[0] if cells else None)
             if cells:
                 it["contractor"] = clean_name(ocr_cell(self.eng, img, cells[0]))
                 if not valid_name(it["contractor"]):
@@ -1009,6 +1011,12 @@ class Analyzer:
                     ins_raw2 = re.split(r"[:：;]", t, 1)[-1]
                 elif "상품" in tt and not it.get("product_hint"):
                     it["product_hint"] = short_product(re.split(r"[:：;]", t, 1)[-1])
+            try:
+                c_name, c_box = self._c_contractor(img)
+            except Exception as e:
+                log.warning("동의서 계약자 칸 읽기 실패: %s", e)
+                c_name, c_box = "", None
+            self._vote_contractor(it, it["contractor"], g_img, g_box, c_name, img, c_box)
             ins_d = self._insured(img)
             if ins_d is None:
                 pass
@@ -1031,6 +1039,70 @@ class Analyzer:
             log.info("보험사 못 읽음: 고지='%s' 동의서='%s'", mask(ins_raw), mask(ins_raw2))
         if it["insured"] == it["contractor"]:
             it["insured"] = ""
+
+    def _c_contractor(self, img):
+        """동의서 아래 표 '계약자' 칸의 인쇄된 이름 → (이름, 칸 위치) / 없으면 ("", None)."""
+        W, H = img.size
+        y0 = int(H * .74)
+        words = self.eng.words(img.crop((0, y0, W, int(H * .95))))
+        for t, ws in group_lines(words):
+            if "계약자" not in t.replace(" ", "") or "피보" in t:
+                continue
+            lab = next((w for w in ws if "자" in w.text and w.x1 < W * .35), None)
+            if lab is None:
+                continue
+            sig = next((w for w in ws if w.x0 > lab.x1 and "서" in w.text), None)
+            x1 = sig.x0 - 4 if sig else lab.x1 + W * .3
+            between = [w for w in ws if w.x0 > lab.x1 and w.x1 <= x1 + 4]
+            nm = clean_name(" ".join(w.text for w in between))
+            if not between:
+                return "", None
+            box = (int(min(w.x0 for w in between)) - 10, int(y0 + min(w.y0 for w in between)) - 8,
+                   int(max(w.x1 for w in between)) + 10, int(y0 + max(w.y1 for w in between)) + 8)
+            bad = any(k in nm for k in ("보험", "피보", "계약", "서명", "동일")) or (re.fullmatch(r"[가-힣]+", nm or "") and len(nm) > 4)
+            return (nm if valid_name(nm) and not bad else ""), box
+        return "", None
+
+    def _reread_box(self, img, box):
+        """이름 칸을 밝기 처리를 바꿔 여러 번 읽은 결과들."""
+        out = []
+        for th in (185, 0, 150, 215):
+            try:
+                v = clean_name(ocr_cell(self.eng, img, box, th))
+            except Exception:
+                continue
+            if valid_name(v):
+                out.append(v)
+        return out
+
+    def _vote_contractor(self, it, g_name, g_img, g_box, c_name, c_img, c_box):
+        """고지의무확인서 맨 위 이름과 동의서 아래 이름을 맞춰봄."""
+        if not c_name or c_name == g_name:
+            return
+        if not valid_name(g_name):
+            it["contractor"] = c_name
+            log.info("계약자: 동의서 아래 칸에서 읽음")
+            return
+        votes = [g_name, c_name]
+        if g_box is not None:
+            votes += self._reread_box(g_img, g_box)
+        if c_box is not None:
+            votes += self._reread_box(c_img, c_box)
+        from collections import Counter
+        cnt = Counter(v for v in votes if len(v) == len(g_name) or v in (g_name, c_name)).most_common()
+        top = cnt[0]
+        second = cnt[1][1] if len(cnt) > 1 else 0
+        if top[1] >= second + 2:
+            it["contractor"] = top[0]
+            log.info("계약자: 여러 번 읽어 정함 (%d표 대 %d표)", top[1], second)
+            return
+        it["contractor"] = g_name
+        it["name_choices"] = [g_name, c_name]
+        it["warns"].append("이름 확인")
+        it.setdefault("why", {})["이름 확인"] = (
+            "고지의무확인서에서는 '%s', 동의서 아래 칸에서는 '%s'로 읽혔습니다. 원본을 보고 계약자 칸에서 맞는 이름을 고르십시오."
+            % (g_name, c_name))
+        log.info("계약자: 고지의무확인서와 동의서 이름이 달라 확인 필요")
 
     def _insured(self, img):
         """동의서 아래 표 '피보험자' 칸: 비어 있으면 None, 글씨가 있는데 못 읽으면 '?', 읽으면 이름."""
@@ -1163,7 +1235,9 @@ def make_names(items, mode, cat):
     names, used = [], {}
     for it in items:
         pre = item_prefix(it, mode, cat)
-        parts = [pre, it.get("ins") or "보험사", it.get("agent") or "취급자", it.get("contractor") or "계약자"]
+        ver = it.get("ver") if it.get("ver") in ("뉴", "신", "구") and pre in ("3종", "장기3종") else ""
+        # 장기 3종 버전은 3종 바로 뒤에: 3종뉴 / 3종신 / 3종구
+        parts = [pre + ver, it.get("ins") or "보험사", it.get("agent") or "취급자", it.get("contractor") or "계약자"]
         ins_d = (it.get("insured") or "").strip()
         if ins_d and ins_d != it.get("contractor"):
             parts.append(ins_d)
@@ -1171,8 +1245,7 @@ def make_names(items, mode, cat):
             parts.append(it["plate"].strip())
         if (it.get("product") or "").strip():
             parts.append(it["product"])
-        if it.get("ver") in ("구", "뉴") and pre in ("3종", "장기3종"):
-            parts.append(it["ver"])  # 구버전 → _구, 2026.12 개정 → _뉴
+
         if pre.endswith("3종") and pre != "3종":
             parts.append(str(it.get("count") or len(it.get("pages", []))))
         nm = "_".join(p for p in (_safe(x) for x in parts) if p)
