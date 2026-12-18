@@ -583,7 +583,9 @@ class Analyzer:
             if not rotate_check:
                 return None
             s0 = sum(t0.count(k) for k in KW)
-            if s0 >= 10:  # 바로 세운 상태로 잘 읽히면 가로 양식(장기)이 아님
+            if s0 >= 10:  # 바로 세운 상태로 잘 읽히면 가로 양식(장기 신·구)이 아님
+                if "권유" in t0 or "비교" in t0 or "설명확인" in t0 or "확인서" in t0:
+                    return "장기N"  # 제목을 못 읽어도 세로 비교설명서면 2026.12 개정 양식
                 return None
             s1 = kw_score(self.eng, g.rotate(-90, expand=True))
             if s1 <= s0 + 2:
