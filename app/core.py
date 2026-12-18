@@ -867,7 +867,7 @@ class Analyzer:
             cat, nb, sure = types[0], 1, True
         elif types and types[0] == "장기N":
             cat, nb, sure = CAT_LONG, 1, True
-            it["ver"] = "새"
+            it["ver"] = "뉴"
         elif types and types[0] == CAT_LONG:
             cat, sure = CAT_LONG, True
             nb = 2 if len(types) > 1 and types[1] == CAT_LONG else 1
@@ -1169,8 +1169,8 @@ def make_names(items, mode, cat):
             parts.append(it["plate"].strip())
         if (it.get("product") or "").strip():
             parts.append(it["product"])
-        if it.get("ver") == "구" and pre in ("3종", "장기3종"):
-            parts.append("구")
+        if it.get("ver") in ("구", "뉴") and pre in ("3종", "장기3종"):
+            parts.append(it["ver"])  # 구버전 → _구, 2026.12 개정 → _뉴
         if pre.endswith("3종") and pre != "3종":
             parts.append(str(it.get("count") or len(it.get("pages", []))))
         nm = "_".join(p for p in (_safe(x) for x in parts) if p)

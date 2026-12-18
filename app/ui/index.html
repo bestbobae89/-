@@ -244,7 +244,7 @@ const TIPS={
  '계약자 확인':'청약서와 고지의무확인서의 계약자 이름이 다르게 읽혔습니다. 원본을 보고 맞는 이름으로 고치십시오.',
  '구분 확인':'서류 종류나 상품 구분(장기·자동차·일반)을 확실히 판별하지 못했습니다. [구분] 칸을 확인하고 다르면 변경하십시오.',
  '구버전 적용':'비교설명서가 1장이라 구버전으로 판별했습니다. 파일명 끝에 _구가 붙습니다. 맞으면 [확인]을 누르십시오. 다르면 버전 칸에서 변경하십시오.',
- '버전 판별 불가':'비교설명서 양식으로 버전을 판별할 수 없습니다. 원본을 보고 [버전] 칸에서 선택하십시오. (새: 2026.12 개정 세로 1장 / 신: 가로 2장 / 구: 가로 1장, 구만 파일명 끝에 _구)',
+ '버전 판별 불가':'비교설명서 양식으로 버전을 판별할 수 없습니다. 원본을 보고 [버전] 칸에서 선택하십시오. (뉴: 2026.12 개정 세로 1장 → 파일명 끝 _뉴 / 신: 가로 2장 / 구: 가로 1장 → 파일명 끝 _구)',
  '상품구분 불일치(확인필요)':'선택한 상품 구분과 이 건의 비교설명서 양식이 다릅니다. 맞으면 [확인]을 누르고, 아니면 [−]로 제외한 뒤 해당 상품 구분으로 따로 작업하십시오.',
  '상품명 입력 필요':'같은 고객·같은 보험사의 다른 상품이 있어 파일명이 겹칩니다. [상품명] 칸에 상품명을 입력하면 파일명에 추가됩니다. 입력하지 않으면 (2)가 붙습니다.',
  '중복등록':'같은 서류가 두 번 들어왔습니다 (모든 장의 내용이 같음). 중복이라 저장 대상에서 제외했습니다. 다른 서류가 맞으면 [+]를 눌러 다시 포함하십시오.',
@@ -310,7 +310,7 @@ function renderReview(){
    if(k==='plate')return`<td style="min-width:104px"><input data-k="plate" style="min-width:96px" placeholder="—" title="자동차 건만 파일명에 추가됩니다"></td>`;
    if(k==='product')return`<td style="width:110px"><input data-k="product" placeholder="—" title="입력하면 파일명에 추가됩니다"></td>`;
    if(k==='kind')return`<td style="width:96px"><select data-k="kind" style="min-width:86px">${KINDS.map(x=>`<option>${x}</option>`).join('')}</select></td>`;
-   if(k==='ver')return`<td style="width:58px"><select class="ver" data-k="ver"><option value="">?</option><option value="새">새</option><option value="신">신</option><option value="구">구</option></select></td>`;
+   if(k==='ver')return`<td style="width:58px"><select class="ver" data-k="ver"><option value="">?</option><option value="뉴">뉴</option><option value="신">신</option><option value="구">구</option></select></td>`;
    if(k==='count')return`<td class="cnt">${it.count}장</td>`;
    if(k==='st')return`<td class="st"></td>`;
    return`<td class="fn"></td>`}).join('');
