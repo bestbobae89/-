@@ -578,6 +578,8 @@ class Analyzer:
                 return "자동차"
             if "일반보험" in t0 and "비교" in t0:
                 return "일반"
+            if "보험상품비교" in t0 or ("개정" in t0 and "비교" in t0 and "확인서" in t0):
+                return "장기N"  # 2026.12.15 개정 장기 비교·설명 확인서 (세로 1장)
             if not rotate_check:
                 return None
             s0 = sum(t0.count(k) for k in KW)
@@ -858,11 +860,14 @@ class Analyzer:
         for p in near[:2]:
             t = self._b_type(p)
             types.append(t)
-            if t in (CAT_CAR, CAT_GEN) or t is None:
+            if t in (CAT_CAR, CAT_GEN, "장기N") or t is None:
                 break
         cat, nb, sure = None, 0, False
         if types and types[0] in (CAT_CAR, CAT_GEN):
             cat, nb, sure = types[0], 1, True
+        elif types and types[0] == "장기N":
+            cat, nb, sure = CAT_LONG, 1, True
+            it["ver"] = "새"
         elif types and types[0] == CAT_LONG:
             cat, sure = CAT_LONG, True
             nb = 2 if len(types) > 1 and types[1] == CAT_LONG else 1

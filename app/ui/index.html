@@ -139,7 +139,7 @@ textarea.inp{width:100%;height:70px;resize:vertical}
   <div class="panel split"><div class="tblw"><table><thead><tr id="thead"></tr></thead><tbody id="tbody"></tbody></table></div>
    <div class="gut" id="gut" title="끌어서 크기 조절"></div>
    <div class="pv"><div class="ph"><span id="pvTitle"></span><span class="hint" id="pvSub" style="font-weight:400"></span><span class="offmark" id="offMark" style="display:none">이 페이지는 제외됨</span>
-     <span style="margin-left:auto;display:flex;gap:6px"><button class="btn s warnb" id="pgOff" title="지금 보는 장을 이 건에서 뺍니다">페이지 삭제</button><button class="btn s" id="rereadBtn" title="이 건의 이름·보험사·취급자를 다시 읽습니다">새로고침</button><button class="btn s" id="undoBtn" title="마지막 작업을 취소합니다">되돌리기</button><button class="btn s" id="mergeBtn" title="이 건을 앞 건 뒤에 붙입니다">앞 건과 합치기</button></span></div>
+     <span style="margin-left:auto;display:flex;gap:6px"><button class="btn s warnb" id="pgOff" title="지금 보는 장을 이 건에서 뺍니다">페이지 삭제</button><button class="btn s" id="rereadBtn" title="이 건의 이름·보험사·취급자를 다시 읽습니다">새로고침</button><button class="btn s" id="undoBtn" title="마지막 작업을 취소합니다">되돌리기</button><button class="btn s" id="splitBtn" title="지금 보는 장부터 뒤쪽을 새 건으로 나눕니다">여기서 새 건 시작</button><button class="btn s" id="mergeBtn" title="이 건을 앞 건 뒤에 붙입니다">앞 건과 합치기</button></span></div>
     <div class="vp" id="vp"><img id="pvImg" alt=""></div>
     <div class="thumbs" id="thumbs"></div>
     <div class="pvc"><button class="btn s" id="pgPrev">◀</button><span id="pgPos" style="min-width:60px;text-align:center"></span><button class="btn s" id="pgNext">▶</button>
@@ -238,13 +238,13 @@ async function poll(){
  UNDO.length=0;S.exist=await api.exists(S.names);S.sel=firstWarn();S.pg=defaultPage(S.items[S.sel]);S.pvTarget='top';renderReview();show('review')}
 
 const TIPS={
- '새로고침 필요':'페이지를 삭제하거나 순서를 바꾸거나 합쳤습니다. 다 고친 뒤 미리보기 위 [새로고침]을 누르면 이름·보험사·취급자를 다시 읽습니다.',
+ '새로고침 필요':'페이지를 삭제하거나 순서를 바꾸거나 나누거나 합쳤습니다. 다 고친 뒤 미리보기 위 [새로고침]을 누르면 이름·보험사·취급자를 다시 읽습니다.',
  '차량번호 미인식':'차량번호를 찾지 못했습니다. 신차이거나 번호가 없는 경우 비워 두어도 됩니다. 있으면 직접 입력하십시오.',
  '이미 저장됨':'저장 폴더에 같은 이름의 파일이 이미 있습니다. 같은 서류를 두 번 처리한 것인지 확인하십시오. 다른 건이 맞으면 [확인]을 누르십시오. 저장하면 파일명 끝에 (2)가 붙습니다.',
  '계약자 확인':'청약서와 고지의무확인서의 계약자 이름이 다르게 읽혔습니다. 원본을 보고 맞는 이름으로 고치십시오.',
  '구분 확인':'서류 종류나 상품 구분(장기·자동차·일반)을 확실히 판별하지 못했습니다. [구분] 칸을 확인하고 다르면 변경하십시오.',
  '구버전 적용':'비교설명서가 1장이라 구버전으로 판별했습니다. 파일명 끝에 _구가 붙습니다. 맞으면 [확인]을 누르십시오. 다르면 버전 칸에서 변경하십시오.',
- '버전 판별 불가':'페이지 수로 신/구버전을 판별할 수 없습니다. 원본을 보고 버전 칸에서 선택하십시오.',
+ '버전 판별 불가':'비교설명서 양식으로 버전을 판별할 수 없습니다. 원본을 보고 [버전] 칸에서 선택하십시오. (새: 2026.12 개정 세로 1장 / 신: 가로 2장 / 구: 가로 1장, 구만 파일명 끝에 _구)',
  '상품구분 불일치(확인필요)':'선택한 상품 구분과 이 건의 비교설명서 양식이 다릅니다. 맞으면 [확인]을 누르고, 아니면 [−]로 제외한 뒤 해당 상품 구분으로 따로 작업하십시오.',
  '상품명 입력 필요':'같은 고객·같은 보험사의 다른 상품이 있어 파일명이 겹칩니다. [상품명] 칸에 상품명을 입력하면 파일명에 추가됩니다. 입력하지 않으면 (2)가 붙습니다.',
  '중복등록':'같은 서류가 두 번 들어왔습니다 (모든 장의 내용이 같음). 중복이라 저장 대상에서 제외했습니다. 다른 서류가 맞으면 [+]를 눌러 다시 포함하십시오.',
@@ -310,7 +310,7 @@ function renderReview(){
    if(k==='plate')return`<td style="min-width:104px"><input data-k="plate" style="min-width:96px" placeholder="—" title="자동차 건만 파일명에 추가됩니다"></td>`;
    if(k==='product')return`<td style="width:110px"><input data-k="product" placeholder="—" title="입력하면 파일명에 추가됩니다"></td>`;
    if(k==='kind')return`<td style="width:96px"><select data-k="kind" style="min-width:86px">${KINDS.map(x=>`<option>${x}</option>`).join('')}</select></td>`;
-   if(k==='ver')return`<td style="width:58px"><select class="ver" data-k="ver"><option value="">?</option><option value="신">신</option><option value="구">구</option></select></td>`;
+   if(k==='ver')return`<td style="width:58px"><select class="ver" data-k="ver"><option value="">?</option><option value="새">새</option><option value="신">신</option><option value="구">구</option></select></td>`;
    if(k==='count')return`<td class="cnt">${it.count}장</td>`;
    if(k==='st')return`<td class="st"></td>`;
    return`<td class="fn"></td>`}).join('');
@@ -364,6 +364,11 @@ function snap(){UNDO.push({items:JSON.parse(JSON.stringify(S.items)),sel:S.sel,p
 function updUndo(){$('#undoBtn').disabled=!UNDO.length}
 $('#undoBtn').onclick=()=>{const u=UNDO.pop();if(!u)return;S.items=u.items;S.sel=Math.min(u.sel,S.items.length-1);S.pg=u.pg;updUndo();
  $('#thumbs').dataset.for='';renderReview();scheduleNames()};
+$('#splitBtn').onclick=async()=>{const it=S.items[S.sel];if(!it)return;
+ if(S.pg===0){await modal('여기서 새 건 시작','첫 장에서는 나눌 수 없습니다. 새 건이 시작되는 장을 띄운 뒤 누르십시오.',[['확인',1,true]]);return}
+ snap();const nw={src:it.src,file:it.file,pages:it.pages.slice(S.pg),warns:[],ins:'',agent:'',contractor:'',insured:'',product:'',plate:'',ver:'',cat:it.cat,mode:it.mode,dirty:true};
+ it.pages=it.pages.slice(0,S.pg);it.dirty=true;it.ack=false;[it,nw].forEach(x=>x.count=activePages(x).length);
+ S.items.splice(S.sel+1,0,nw);S.sel=S.sel+1;S.pg=0;structChanged()};
 $('#mergeBtn').onclick=async()=>{const it=S.items[S.sel];if(!it)return;
  if(S.sel===0){await modal('앞 건과 합치기','첫 번째 건이라 합칠 앞 건이 없습니다.',[['확인',1,true]]);return}
  const prev=S.items[S.sel-1];
