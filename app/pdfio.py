@@ -17,10 +17,13 @@ except Exception:  # 개발용(리눅스) 대체
     fitz = None
 
 
+_LOCK = threading.Lock()  # PDF 그리기는 한 번에 하나씩 (뒤에서 다시 읽는 동안 미리보기를 해도 안전하게)
+
+
 class Doc:
     def __init__(self, path):
         self.path = path
-        self.lock = threading.Lock()
+        self.lock = _LOCK
         self._cache = {}
         if fitz is not None:
             self.fz = fitz.open(path)

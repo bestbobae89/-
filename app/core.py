@@ -58,7 +58,9 @@ def match_insurer(raw, alias):
     """서류에서 읽은 글자 → 34곳 목록 이름. (이름, 점수)"""
     if not raw:
         return "", 0.0
-    best, score = "", 0.0
+    # 'KB'의 K가 괄호로 읽히는 경우: '(8손해보험', '(5라이프생명' → KB
+    raw = re.sub(r"^\s*[\(<\[{Kk]\s*[8B56&3E]\S?\s*(?=손|생|라)", "KB", raw)
+    best, score, tie = "", 0.0, False
     for cand in (_norm(raw), _norm(raw).translate(_CONFUSE)):
         if not cand:
             continue
@@ -71,7 +73,11 @@ def match_insurer(raw, alias):
         for a, name in alias.items():
             r = difflib.SequenceMatcher(None, cand, a).ratio()
             if r > score:
-                best, score = name, r
+                best, score, tie = name, r, False
+            elif r == score and name != best:
+                tie = True
+    if tie:  # 'B손해보험'처럼 앞 글자가 빠져 KB·DB 어느 쪽인지 알 수 없으면 짐작하지 않음
+        return "", 0.0
     return (best, score) if score >= 0.6 else ("", score)
 
 
@@ -86,7 +92,7 @@ def find_insurer_in_text(text, alias):
 # ------------------------------------------------------------------ 이름 정리
 def clean_name(s):
     s = (s or "").strip()
-    s = re.sub(r"(?<=[가-힣]) (?=[가-힣])", "", s)  # '정 하늘' → '정하늘'
+    s = re.sub(r"(?<=[가-힣]) (?=[가-힣])", "", s)  # '홍 길동' → '홍길동'
     s = re.sub(r"[^가-힣A-Za-z ()]", " ", s)
     s = re.sub(r"\(.*?\)|서명|성명|님", "", s)
     m = re.search(r"[A-Z][A-Z ]{2,25}[A-Z]", s.upper()) if re.search(r"[A-Za-z]{3,}", s) else None
@@ -665,13 +671,34 @@ class Analyzer:
     # 3) 건마다 정보 읽기
     def reread(self, pages):
         """확인 화면에서 순서를 바꾸거나 나누고 합친 건 다시 읽기. pages: 화면에서 정한 순서 (제외된 장 포함)."""
-        use = [dict(p, gx=False) for p in pages if not p.get("off")] or [dict(p) for p in pages]
+        use = [dict(p) for p in pages if not p.get("off")] or [dict(p) for p in pages]
+        for p in use:
+            p.pop("lab", None)
+        # 동의서 없이 따로 나왔던 고지의무확인서가 동의서와 합쳐지면 고지의무확인서로 되돌림
+        if any(p["kind"] == "C" for p in use) and not any(p["kind"] == "G" for p in use):
+            g = next((p for p in reversed(use) if p.get("gx")), None)
+            if g is not None:
+                g["kind"] = "G"
+                g["gx"] = False
+        for p in use:
+            if p["kind"] == "G":
+                p["gx"] = False
         try:
             it = self.extract(use)
         except Exception:
             log.exception("다시 읽기 실패")
             it = self.blank_item(use)
             it["warns"].append("읽기 오류")
+        info = {p["i"]: p for p in use}
+        for p in pages:  # 화면 순서·회전은 그대로 두고 읽은 정보만 갱신
+            q = info.get(p["i"])
+            if q is None:
+                continue
+            for k in ("kind", "gx", "lab", "pins"):
+                if q.get(k):
+                    p[k] = q[k]
+                else:
+                    p.pop(k, None)
         it["pages"] = pages
         it["count"] = len([p for p in pages if not p.get("off")])
         it["agent"] = snap_agent(it["agent"], self.roster)
@@ -901,14 +928,31 @@ class Analyzer:
             elif not it["ver"] and near:
                 it["warns"].append("버전 판별 불가")
         log.info("자동 판별: %s %s 비교설명서=%s 청약서=%d장 버전=%s", cat, it["mode"], types, max(0, extra), it["ver"] or "-")
+        for p in near:
+            p["lab"] = "청약서"
+        for p in near[:nb] + [a for a, b in zip(grp, grp[1:]) if a["kind"] == "X" and b["kind"] == "C" and b.get("gr", True)]:
+            p["lab"] = "비교설명서"
         if self.eng is None:
             return it
+        for p in grp:
+            p.pop("pins", None)
         self._extract_3jong(G, C, it)
+        self._check_page_ins(grp, it)
+        self._copy_page_info(grp, it)
         if not it["agent"]:
             self._agent_from_pages(grp, it)
         if it["mode"] == MODE_MIX:
             self._app_info_for_mix(grp, it, exclude=near[:nb], car=cat == CAT_CAR)
         return it
+
+    @staticmethod
+    def _copy_page_info(grp, it):
+        for p, q in zip(grp, it["pages"]):
+            for k in ("lab", "pins"):
+                if p.get(k):
+                    q[k] = p[k]
+                else:
+                    q.pop(k, None)
 
     def _app_info_for_mix(self, grp, it, exclude=(), car=False):
         """청약서+3종: 청약서 앞 장에서 계약자·피보험자(·차량번호)를 읽고, 고지의무확인서 값과 비교."""
@@ -1003,6 +1047,8 @@ class Analyzer:
             lines = "\n".join(t for t, _ in group_lines(self.eng.words(body.crop((0, int(H * .5), W, H)))))
             hits = roster_in_text(lines, self.roster)
             it["agent"] = hits[0] if len(hits) == 1 else regex_name(lines, ["보험설계사", "설계사"])
+            if it["agent"] in ("설계사", "보험설계사", "모집인", "담당자", "서명", "성명"):
+                it["agent"] = ""  # 칸 제목을 이름으로 잘못 읽은 경우
             # 아래쪽 [보험계약자 확인]의 '계약자 ○○○(은)는', '계약자 : ○○○ (서명)' 도 계약자 이름 출처
             g_bottom = []
             for m in re.finditer(r"계\s*약\s*자\s*[:：_]?\s*_*\s*([가-힣]{2,4}|[A-Z][A-Z ]{2,24}[A-Z])\s*_*\s*(?=\(|은|는|\s|$)", lines):
@@ -1048,11 +1094,56 @@ class Analyzer:
         n1, s1 = match_insurer(ins_raw, self.alias)
         n2, s2 = match_insurer(ins_raw2, self.alias)
         it["ins"] = n1 if s1 >= s2 else n2
+        for p, n, sc in ((G, n1, s1), (C, n2, s2)):
+            if p is not None:
+                p["pins"] = n if n and sc >= 0.95 else ""  # 비슷하게만 읽힌 것은 쓰지 않음
         if not it["ins"]:
             log.info("보험사 못 읽음: 고지='%s' 동의서='%s'", mask(ins_raw), mask(ins_raw2))
         it.pop("_g_bottom", None)
         if it["insured"] == it["contractor"]:
             it["insured"] = ""
+
+    def _page_ins(self, p):
+        """동의서·고지의무확인서 한 장에 적힌 보험사명 (확실할 때만, 아니면 빈칸)."""
+        try:
+            img = rot(self.doc.render(p["i"], 250), p.get("rot", 0))
+            if p["kind"] == "G" or p.get("gx"):
+                cells = header_cells(img)
+                for th in (185, 0, 150, 215) if cells else ():
+                    n, s = match_insurer(ocr_cell(self.eng, img, cells[1], th), self.alias)
+                    if s >= 0.95:
+                        return n
+                return ""
+            W, H = img.size
+            top = img.crop((0, int(H * .045), W, int(H * .14))).convert("L").point(lambda v: 255 if v > 200 else 0)
+            for t, _ in group_lines(self.eng.words(top)):
+                if "회사" in t.replace(" ", ""):
+                    n, s = match_insurer(re.split(r"[:：;]", t, 1)[-1], self.alias)
+                    return n if s >= 0.95 else ""
+        except Exception as e:
+            log.warning("장별 보험사 읽기 실패 p%d: %s", p["i"] + 1, e)
+        return ""
+
+    def _check_page_ins(self, grp, it):
+        """한 건 안에 다른 보험사의 동의서·고지의무확인서가 섞였는지 확인 (장 순서가 바뀐 경우 찾기)."""
+        form = [(k, p) for k, p in enumerate(grp)
+                if p["kind"] == "G" or p.get("gx") or (p["kind"] == "C" and p.get("gr", True))]
+        for _, p in form:
+            if "pins" not in p:
+                p["pins"] = self._page_ins(p)
+        got = [(k, p) for k, p in form if p.get("pins")]
+        names = [p["pins"] for _, p in got]
+        if len(set(names)) < 2:
+            return
+        top = max(set(names), key=names.count)
+        if names.count(top) * 2 > len(names):
+            it["ins"] = top  # 많은 쪽 보험사를 이 건의 보험사로
+        lab = {"G": "고지의무확인서", "X": "고지의무확인서", "C": "동의서"}
+        it["warns"].insert(0, "다른 보험사 장 포함")
+        it.setdefault("why", {})["다른 보험사 장 포함"] = (
+            "한 건 안에 보험사가 다른 장이 있습니다 (%s). ▸를 눌러 장을 펼친 뒤, 다른 장을 끌어서 맞는 건 위에 놓으십시오."
+            % ", ".join("%d번째 장 %s: %s" % (k + 1, lab[p["kind"]], p["pins"]) for k, p in got))
+        log.info("다른 보험사 장 포함: %s", ", ".join("p%d %s" % (p["i"] + 1, p["pins"]) for _, p in got))
 
     def _c_contractor(self, img):
         """동의서 아래 표 '계약자' 칸의 인쇄된 이름 → (이름, 칸 위치) / 없으면 ("", None)."""
@@ -1288,6 +1379,8 @@ def make_names(items, mode, cat):
 
         if pre.endswith("3종") and pre != "3종":
             parts.append(str(it.get("count") or len(it.get("pages", []))))
+        if (it.get("todo") or "").strip():
+            parts.append("보완예정")
         nm = "_".join(p for p in (_safe(x) for x in parts) if p)
         n = used.get(nm, 0) + 1
         used[nm] = n

@@ -20,8 +20,8 @@ try:  # 기록이 너무 커지면 예전 기록으로 돌림
         os.replace(LOGFILE, os.path.join(APPDIR, "log_old.txt"))
 except OSError:
     pass
-APP_VERSION = "v2.1"
-APP_DATE = "2026.12.18"
+APP_VERSION = "v2.2"
+APP_DATE = "2026.12.24"
 logging.basicConfig(filename=os.path.join(APPDIR, "log.txt"), level=logging.INFO, encoding="utf-8",
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -89,6 +89,8 @@ class Api:
         self._engine = None
         self._engine_note = ""
         self._engine_lock = threading.Lock()
+        self._read_lock = threading.Lock()
+        self._known = None
 
     # ---------- 시작 화면
     def init(self):
@@ -145,12 +147,17 @@ class Api:
             return {"ok": False, "msg": str(e)}
 
     def reread(self, items):
-        """화면에서 순서 변경·나누기·합치기 한 건 다시 읽기."""
+        """화면에서 순서 변경·삭제·나누기·합치기 한 건 다시 읽기 (화면은 기다리지 않고 뒤에서 실행)."""
         out = []
         for it in items:
             src = int(it.get("src", 0))
             an = self._ans[src]
-            new = an.reread(it["pages"])
+            with self._read_lock:
+                new = an.reread(it["pages"])
+                try:
+                    self._learn_names([new])
+                except Exception:
+                    log.exception("작업 목록 이름 교정 실패")
             new["src"], new["file"] = src, it.get("file", "")
             new["product"] = it.get("product", "")
             new["skip"] = it.get("skip", False)
@@ -272,6 +279,7 @@ class Api:
                 if kk[0] and kk[2] and keys.count(kk) > 1:
                     w.append("동일상품 확인")
                 it["warns"] = w
+            self._known = None
             try:
                 self._learn_names(items)
             except Exception:
@@ -316,7 +324,9 @@ class Api:
 
     def _learn_names(self, items):
         """새로 읽은 이름이 작업 목록 이름과 한 글자만 다르면 목록 이름으로 교정 (쓸수록 정확해짐)."""
-        known = self._known_customers()
+        if self._known is None:
+            self._known = self._known_customers()
+        known = self._known
         if not known:
             return
         fixed = 0
@@ -358,9 +368,11 @@ class Api:
             out[k] = n
         return out
 
-    def page(self, src, i, width):
-        """미리보기: 스캔한 방향 그대로 (자동 회전 없음)."""
-        img = self._docs[int(src)].render(int(i), 50 if width <= 160 else (110 if width <= 700 else 200))
+    def page(self, src, i, width, turn=0):
+        """미리보기: 스캔한 방향 그대로 (자동 회전 없음). turn: 사용자가 직접 돌린 각도(시계 방향)."""
+        img = self._docs[int(src)].render(int(i), 50 if width <= 260 else (110 if width <= 700 else 200))
+        if turn:
+            img = img.rotate(-int(turn), expand=True)
         if img.width > width:
             img = img.resize((int(width), int(img.height * width / img.width)))
         return "data:image/jpeg;base64," + base64.b64encode(pdfio.to_jpeg_bytes(img)).decode()
@@ -377,7 +389,7 @@ class Api:
         for it, nm in zip(items, names):
             try:
                 p = core.unique_path(out, nm)
-                pdfio.save_pages(self._paths[it.get("src", 0)], [(pg["i"], 0) for pg in it["pages"] if not pg.get("off")], p)
+                pdfio.save_pages(self._paths[it.get("src", 0)], [(pg["i"], int(pg.get("turn") or 0)) for pg in it["pages"] if not pg.get("off")], p)
                 saved.append(os.path.basename(p))
                 saved_items.append(it)
             except PermissionError:
@@ -405,12 +417,17 @@ class Api:
             log.exception("엑셀 부품 없음")
             return "엑셀 기능을 사용할 수 없어 작업 목록을 기록하지 못했습니다."
         path = self._worklist_path(out)
-        head = ["저장일자", "구분", "보험사", "취급자", "계약자", "피보험자", "차량번호", "상품명"]
-        widths = [12, 11, 11, 10, 10, 10, 12, 24]
+        head = ["저장일자", "구분", "보험사", "취급자", "계약자", "피보험자", "차량번호", "상품명", "보완 내용"]
+        widths = [12, 11, 11, 10, 10, 10, 12, 24, 30]
         try:
             if os.path.exists(path):
                 wb = load_workbook(path)
                 ws = wb.active
+                if ws.cell(1, 9).value is None:  # 예전 목록에 '보완 내용' 칸 추가
+                    from copy import copy
+                    c, c0 = ws.cell(1, 9, head[8]), ws.cell(1, 8)
+                    c.font, c.fill, c.alignment = copy(c0.font), copy(c0.fill), copy(c0.alignment)
+                    ws.column_dimensions["I"].width = widths[8]
             else:
                 wb = Workbook()
                 ws = wb.active
@@ -430,8 +447,8 @@ class Api:
                     pre = pre[:-2] + it["ver"] + "3종"
                 ws.append([today, pre, it.get("ins") or "", it.get("agent") or "", it.get("contractor") or "",
                            it.get("insured") or "", (it.get("plate") or "") if pre.startswith("자동차") else "",
-                           it.get("product") or ""])
-            ws.auto_filter.ref = "A1:H%d" % ws.max_row
+                           it.get("product") or "", (it.get("todo") or "").strip()])
+            ws.auto_filter.ref = "A1:I%d" % ws.max_row
             wb.save(path)
             log.info("작업 목록 %d건 추가: %s", len(items), os.path.basename(path))
             return ""
