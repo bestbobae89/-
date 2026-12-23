@@ -62,10 +62,10 @@ def v22_rules():
     assert core.match_insurer("KB손해보험", al)[0] == "KB손보" and core.match_insurer("B손해보험", al)[0] == ""
     assert core.match_insurer("(8손해보험", al)[0] == "KB손보" and core.match_insurer("DB손해보험", al)[0] == "DB손보"
     it = dict(mode="3종", cat="장기", ver="뉴", ins="KB손보", agent="정하늘", contractor="홍길동", pages=[{"i": 0}], count=1)
-    n = core.make_names([it, dict(it, todo="동의서 서명 누락")], core.MODE_AUTO, "")
-    assert n == ["뉴3종_KB손보_정하늘_홍길동.pdf", "뉴3종_KB손보_정하늘_홍길동_보완예정.pdf"], n
+    n = core.make_names([it, dict(it)], core.MODE_AUTO, "")
+    assert n == ["뉴3종_KB손보_정하늘_홍길동.pdf", "뉴3종_KB손보_정하늘_홍길동(2).pdf"], n
     return n
-check("보험사 애매할 때 비움, 추후 보완 이름", v22_rules)
+check("보험사 애매할 때 비움, 파일 이름", v22_rules)
 
 def logo_test():
     import logos

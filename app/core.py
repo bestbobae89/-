@@ -1379,8 +1379,6 @@ def make_names(items, mode, cat):
 
         if pre.endswith("3종") and pre != "3종":
             parts.append(str(it.get("count") or len(it.get("pages", []))))
-        if (it.get("todo") or "").strip():
-            parts.append("보완예정")
         nm = "_".join(p for p in (_safe(x) for x in parts) if p)
         n = used.get(nm, 0) + 1
         used[nm] = n

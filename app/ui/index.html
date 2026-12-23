@@ -85,9 +85,7 @@ td{padding:3px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
 .dgh{position:fixed;z-index:40;width:104px;pointer-events:none;border:3px solid #1a6fd4;box-shadow:0 10px 24px rgba(0,0,0,.35);transform:rotate(3deg);background:#fff}
 .dgt{position:fixed;z-index:41;pointer-events:none;background:#1a6fd4;color:#fff;font-weight:700;padding:6px 12px;border-radius:4px;white-space:nowrap;display:none}.dgt.no{background:#667085}
 body.dragging{cursor:grabbing}
-.todo{display:inline-block;margin-left:6px;padding:0 6px;border-radius:2px;background:#e8eef7;color:#22406b;font-size:11.5px;font-weight:700}
 .st.r{color:#22406b}
-.tchips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.tchips .btn.on{background:var(--pri);color:#fff}
 @media (prefers-reduced-motion:reduce){#tbody tr.flash td{animation:none}.exb svg{transition:none}}
 tr.w td{background:var(--warn-l)}
 tr.sel td{background:var(--pri-l)!important}
@@ -387,7 +385,7 @@ function toggleOpen(idx){const it=S.items[idx];if(!it)return;if(S.open===it.uid)
 function renderStrip(){const old=$('#tbody tr.xp');if(old)old.remove();rowEls().forEach(t=>t.classList.remove('op'));
  const idx=openIdx();if(idx<0){S.open=null;return}const it=S.items[idx],tr=rowOf(idx);if(!tr)return;tr.classList.add('op');
  const x=document.createElement('tr');x.className='xp';
- x.innerHTML=`<td colspan="${cols().length}"><div class="xw"><div class="xg"></div><div class="xa"><button class="btn" data-a="merge" title="이 건을 바로 위 건에 붙입니다">위 건과 합치기</button><button class="btn" data-a="split" title="지금 고른 장부터 뒤쪽을 새 건으로 나눕니다">여기서 나누기</button><button class="btn" data-a="todo" title="서명·체크가 빠진 건을 표시해 두고 그대로 저장합니다">추후 보완</button><button class="btn" data-a="undo" title="마지막 작업을 취소합니다 (Ctrl+Z)">되돌리기</button></div></div></td>`;
+ x.innerHTML=`<td colspan="${cols().length}"><div class="xw"><div class="xg"></div><div class="xa"><button class="btn" data-a="merge" title="이 건을 바로 위 건에 붙입니다">위 건과 합치기</button><button class="btn" data-a="split" title="지금 고른 장부터 뒤쪽을 새 건으로 나눕니다">여기서 나누기</button><button class="btn" data-a="undo" title="마지막 작업을 취소합니다 (Ctrl+Z)">되돌리기</button></div></div></td>`;
  const g=x.querySelector('.xg'),A=a=>x.querySelector(`[data-a=${a}]`);
  it.pages.forEach((p,k)=>{const d=document.createElement('div');d.className='pg'+(pgBad(p,it)?' bad':'')+(k===S.pg&&idx===S.sel?' on':'');d.dataset.k=k;
   d.innerHTML=`<div class="im"><img alt=""></div><div class="hv"><button data-r="270" title="왼쪽으로 회전">${ico('l')}</button><button data-r="90" title="오른쪽으로 회전">${ico('r')}</button><button class="d" title="이 장 삭제">${ico('d')}</button></div>${esc(pgName(p))}<i>${esc(pgIns(p))}</i>`;
@@ -396,8 +394,8 @@ function renderStrip(){const old=$('#tbody tr.xp');if(old)old.remove();rowEls().
   d.addEventListener('click',e=>{if(S.justDragged||e.target.closest('button'))return;S.pg=k;S.pvTarget='top';renderPreview()});
   d.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>turnPage(k,+b.dataset.r));d.querySelector('.hv .d').onclick=()=>removePage(k);
   g.appendChild(d)});
- A('merge').onclick=mergeUp;A('split').onclick=splitHere;A('todo').onclick=askTodo;A('undo').onclick=undo;
- A('merge').disabled=idx===0;A('todo').classList.toggle('on',!!it.todo);
+ A('merge').onclick=mergeUp;A('split').onclick=splitHere;A('undo').onclick=undo;
+ A('merge').disabled=idx===0;
  tr.after(x);updUndo()}
 new ResizeObserver(()=>{const w=$('.tblw').clientWidth;if(w)document.documentElement.style.setProperty('--tw',w+'px')}).observe($('.tblw'));
 
@@ -427,15 +425,8 @@ async function mergeUp(){const it=S.items[S.sel],o=S.items[S.sel-1];if(!it||!o)r
  if((o.src||0)!==(it.src||0)){await modal('위 건과 합치기','다른 파일의 건과는 합칠 수 없습니다.',[['확인',1,true]]);return}
  snap();let ps=o.pages.concat(it.pages);const n=v=>ps.filter(p=>RANK(p)===v).length;
  if(n(1)<=1&&n(2)<=1)ps=ps.map((p,i)=>[p,i]).sort((a,b)=>RANK(a[0])-RANK(b[0])||a[1]-b[1]).map(x=>x[0]); // 한 건이면 비교설명서→동의서→고지의무 순서로
- o.pages=ps;if(it.todo&&!o.todo)o.todo=it.todo;if(!o.agent)o.agent=it.agent;
+ o.pages=ps;if(!o.agent)o.agent=it.agent;
  S.items.splice(S.sel,1);S.sel--;S.open=o.uid;S.pg=0;touch(o);structChanged()}
-const TODO=['동의서 서명 누락','동의서 체크 누락','고지의무 서명 누락','비교설명서 서명 누락'];
-async function askTodo(){const it=S.items[S.sel];if(!it)return;
- const p=modal('추후 보완',`<div style="white-space:normal">빠진 내용을 고르거나 직접 적으십시오. 서류는 빈칸 그대로 저장되고, 파일 이름 끝에 <b>_보완예정</b>이 붙으며 작업목록 엑셀에 기록됩니다.<div class="tchips">${TODO.map(t=>`<button type="button" class="btn s" data-t="${t}">${t}</button>`).join('')}</div><input class="inp" id="todoIn" style="width:100%" maxlength="60" placeholder="예) 동의서 서명 누락"></div>`,[...(it.todo?[['표시 지우기',2]]:[]),['취소',0],['확인',1,true]],true);
- const inp=$('#todoIn');inp.value=it.todo||'';const list=()=>inp.value.split(',').map(t=>t.trim()).filter(Boolean),bs=document.querySelectorAll('.tchips .btn');
- const mark=()=>bs.forEach(b=>b.classList.toggle('on',list().includes(b.dataset.t)));mark();inp.oninput=mark;
- bs.forEach(b=>b.onclick=()=>{const l=list(),i=l.indexOf(b.dataset.t);i<0?l.push(b.dataset.t):l.splice(i,1);inp.value=l.join(', ');mark()});
- const v=await p;if(!v)return;it.todo=v===2?'':list().join(', ');refreshAll();renderStrip()}
 
 // 장 끌기: 같은 건 안에서는 순서 바꾸기, 다른 줄 위에 놓으면 그 건으로 이동
 let DR=null;
@@ -471,7 +462,7 @@ function updUndo(){const b=$('#tbody [data-a=undo]');if(b)b.disabled=!UNDO.lengt
 const pageKey=it=>it.pages.map(p=>p.i+':'+(p.turn||0)).join(',');
 function undo(){const u=UNDO.pop();if(!u)return;const cur=new Map(S.items.map(x=>[x.uid,x]));
  S.items=u.items.map(o=>{const c=cur.get(o.uid);if(!c)return o;if(pageKey(c)===pageKey(o))return c; // 장이 그대로인 건은 그 사이 고친 칸을 유지
-  Object.keys(c.edited||{}).forEach(k=>{o[k]=c[k];(o.edited=o.edited||{})[k]=1});o.todo=c.todo;return o});
+  Object.keys(c.edited||{}).forEach(k=>{o[k]=c[k];(o.edited=o.edited||{})[k]=1});return o});
  S.sel=Math.max(0,Math.min(u.sel,S.items.length-1));S.pg=u.pg;S.open=u.open;structChanged();if(S.items.some(x=>x.dirty))queueReread()}
 
 // 바뀐 건만 뒤에서 다시 읽기 (화면은 막지 않음)
@@ -506,7 +497,6 @@ function refreshRow(tr,it){const idx=+tr.dataset.idx,w=warnsOf(it);
  tr.classList.toggle('w',w.length>0);tr.classList.toggle('out',!!it.skip);tr.classList.toggle('sel',idx===S.sel);
  const st=tr.querySelector('.st');st.className='st '+(it.skip?'x':it.dirty?'r':w.length?'w':'ok');
  st.innerHTML=it.skip?(it.dupOf?`중복등록 (No.${it.dupOf} 건과 같음) · 제외됨`:'제외됨'):w.length?`${esc(w[0])}${w.length>1?` 외 ${w.length-1}`:''}<button class="ack">확인</button>`:it.dirty?'다시 읽는 중…':(it.ack?'확인 완료':'정상');
- if(it.todo&&!it.skip)st.insertAdjacentHTML('beforeend',`<span class="todo">보완: ${esc(it.todo)}</span>`);
  st.dataset.tips=JSON.stringify(it.skip?(it.dupOf?['중복등록']:['제외됨']):it.dirty?['다시 읽는 중']:w);
  const fn=tr.querySelector('.fn');fn.textContent=S.names[idx]||'';fn.title=S.names[idx]||'';
  tr.querySelectorAll('[data-k=ins],[data-k=contractor],[data-k=agent]').forEach(el=>el.classList.toggle('miss',!it.skip&&!it[el.dataset.k]));

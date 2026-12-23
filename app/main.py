@@ -417,17 +417,12 @@ class Api:
             log.exception("엑셀 부품 없음")
             return "엑셀 기능을 사용할 수 없어 작업 목록을 기록하지 못했습니다."
         path = self._worklist_path(out)
-        head = ["저장일자", "구분", "보험사", "취급자", "계약자", "피보험자", "차량번호", "상품명", "보완 내용"]
-        widths = [12, 11, 11, 10, 10, 10, 12, 24, 30]
+        head = ["저장일자", "구분", "보험사", "취급자", "계약자", "피보험자", "차량번호", "상품명"]
+        widths = [12, 11, 11, 10, 10, 10, 12, 24]
         try:
             if os.path.exists(path):
                 wb = load_workbook(path)
                 ws = wb.active
-                if ws.cell(1, 9).value is None:  # 예전 목록에 '보완 내용' 칸 추가
-                    from copy import copy
-                    c, c0 = ws.cell(1, 9, head[8]), ws.cell(1, 8)
-                    c.font, c.fill, c.alignment = copy(c0.font), copy(c0.fill), copy(c0.alignment)
-                    ws.column_dimensions["I"].width = widths[8]
             else:
                 wb = Workbook()
                 ws = wb.active
@@ -447,8 +442,8 @@ class Api:
                     pre = pre[:-2] + it["ver"] + "3종"
                 ws.append([today, pre, it.get("ins") or "", it.get("agent") or "", it.get("contractor") or "",
                            it.get("insured") or "", (it.get("plate") or "") if pre.startswith("자동차") else "",
-                           it.get("product") or "", (it.get("todo") or "").strip()])
-            ws.auto_filter.ref = "A1:I%d" % ws.max_row
+                           it.get("product") or ""])
+            ws.auto_filter.ref = "A1:H%d" % ws.max_row
             wb.save(path)
             log.info("작업 목록 %d건 추가: %s", len(items), os.path.basename(path))
             return ""
