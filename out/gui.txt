@@ -1,0 +1,13 @@
+process exited: False
+
+ProcessName     MainWindowTitle
+-----------     ---------------
+GoodRich3jong   PDF 분할·파일명 작성기
+WindowsTerminal C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+
+
+2026-12-23 22:44:05,648 INFO main: 프로그램 시작 (exe=True, 버전=v2.2)
+2026-12-23 22:44:05,693 INFO ocr: 글자인식 엔진: 윈도우 글자인식
+2026-12-23 22:44:10,744 INFO main: 프로그램 시작 (exe=True, 버전=v2.2)
+2026-12-23 22:44:18,315 INFO main: 화면 열림
+2026-12-23 22:44:18,333 INFO ocr: 글자인식 엔진: 윈도우 글자인식

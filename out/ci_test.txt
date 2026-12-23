@@ -1,0 +1,28 @@
+C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\site-packages\fitz\__init__.py:17: FutureWarning: The `fitz` API is deprecated and will be removed in future. Use `import pymupdf` instead.
+  warnings.warn(
+[OK] import webview: ok
+[OK] import fitz: ok
+[OK] import pypdf: ok
+[OK] import numpy: ok
+[OK] import PIL: ok
+[OK] import openpyxl: ok
+[OK] import winrt.windows.media.ocr: ok
+[OK] import winrt.windows.globalization: ok
+[OK] import winrt.windows.graphics.imaging: ok
+[OK] import winrt.windows.storage.streams: ok
+[OK] import winrt.windows.storage: ok
+[OK] Windows OCR (English) pipeline: ['Hello', 'World', '2026']
+[OK] Windows OCR (Korean): 계약자 홍길동 롯데손보
+[OK] PDF render/save (PyMuPDF+pypdf): render (620, 877), saved 2 pages, rot=180
+[OK] insurers: ('KB생명', 1.0)
+[OK] 보험사 애매할 때 비움, 파일 이름: ['뉴3종_KB손보_정하늘_홍길동.pdf', '뉴3종_KB손보_정하늘_홍길동(2).pdf']
+[OK] logo matching: 33 logos, ('롯데손보', 0.9906799793243408)
+[OK] 청약서 첫 장 이름 읽기 (Windows OCR): ('홍길동', '김철수', '정하늘')
+    XX 삼성화재: ('', '홍길동', '', '정하늘')
+    OK DB손보: ('DB손보', '박민수', '최지은', '오세진')
+    OK 메리츠: ('메리츠', '정다운', '', '오세진')
+    XX 현대해상: ('', '이철수', '', '한송이')
+    XX KB손보: ('KB손보', '김영수', '김영희', '정하늘')
+    XX 한화손보: ('한화손보', '윤바다', '', '정하늘')
+[OK] 자동차 청약서 6종 (Windows OCR): 2/6
+RESULT: PASS
